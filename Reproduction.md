@@ -5,6 +5,46 @@ Generated graphs, binaries, traces, and experiment output remain under
 
 ## 1. Prepare graph data
 
+Prepare the literature-scale publication corpus with the resumable corpus
+tool:
+
+```bash
+make converter
+
+python3 scripts/experiments/ecg/flows/prepare_final_graph_corpus.py
+```
+
+The default core contains web-Google, soc-pokec, cit-Patents, roadNet-CA,
+soc-LiveJournal1, and com-Orkut. Add the billion-edge Twitter stress graph
+only when sufficient storage and conversion memory are available:
+
+```bash
+python3 scripts/experiments/ecg/flows/prepare_final_graph_corpus.py \
+  --graphs twitter-2010 --include-scale-stress
+```
+
+After the six core edge lists are present, generate the uniform 262,144-vertex
+symmetrized gem5 timing samples. Each sample is additionally capped at 350,000
+input arcs (at most 700,000 serialized edges after symmetrization), while a
+deterministic coverage set keeps every selected vertex represented:
+
+```bash
+python3 scripts/experiments/ecg/flows/prepare_final_graph_corpus.py \
+  --samples-only
+
+python3 scripts/experiments/ecg/flows/prepare_final_graph_corpus.py \
+  --semantics-only
+```
+
+Downloads are resumable. Conversion and generated SHA-256 receipts are written
+under `results/graphs`; researchers do not maintain checksum constants in the
+repository. The tool also writes a deterministic `*-dbg.sg` for each graph and
+timing sample. Final simulator jobs consume those preordered files with
+`-o 0`; DBG is never recomputed per policy.
+
+The commands below describe the earlier three-graph pilot inputs and remain
+useful for smoke and sampled timing runs.
+
 Download the three SNAP edge lists:
 
 ```bash
@@ -92,6 +132,22 @@ make gem5-riscv-m5ops-pr gem5-riscv-m5ops-bfs \
 make sniper-sg_kernel
 ```
 
+`make all-sim` builds `bench/bin_sim/reuse_plan_sidecar`. gem5 PageRank runs
+cache generated sidecars under `results/ecg_experiments/reuse_plan_sidecars/`.
+The cache key includes the graph, reorder options, record width, epoch count,
+property-line width, tier fraction, and generator binary. Existing sidecars are
+reused; gem5 validates and immutably seals them before execution.
+
+Build receipts are generated from the guest binary's material inputs: source
+and included files, compiler/toolchain, link inputs, and build configuration.
+They do not encode the repository HEAD or an unrelated worktree diff. Do not
+edit checksum fields manually; rerun the corresponding `make` target only when
+one of those material inputs changes.
+
+Dedicated third-party artifact flows may still name an upstream revision when
+that revision defines the experiment being reproduced; those pins are separate
+from the generic build and run receipts.
+
 ## 3. Test
 
 ```bash
@@ -121,7 +177,7 @@ python3 -I scripts/experiments/ecg/flows/experiment_run.py \
 ```
 
 For a provenance-locked rerun on the reference host, invoke
-`/usr/bin/python3.12 -I` and add `--require-pinned-python`.
+`/usr/bin/python3.12 -I` and add `--require-reference-python`.
 
 Summarize a complete run:
 
@@ -134,84 +190,72 @@ python3 scripts/experiments/ecg/analysis/pagerank_gate.py \
 
 ## 6. Final role-separated campaign
 
-Inspect the complete campaign before launching:
+> **Scale warning:** the checked-in `reuse_plan_final_campaign` profile is the
+> stopped three-graph pilot. It is retained for auditability, not publication.
+> A publication run must use the literature-scale corpus above and a revised
+> scale campaign profile.
+
+Run the literature-scale mechanism and timing screen first:
 
 ```bash
 python3 -I scripts/experiments/ecg/flows/experiment_run.py \
-  --profile reuse_plan_final_campaign \
-  --run-dir results/ecg_experiments/runs/reuse_plan_final_dryrun \
-  --list --dry-run --no-build --no-resume
+  --profile reuse_plan_literature_scale_campaign \
+  --run-dir results/ecg_experiments/runs/literature_scale_screen \
+  --only 60 90 91 --no-build
+
+python3 scripts/experiments/ecg/analysis/literature_scale_gate.py \
+  --phase screen \
+  --input-run-dirs \
+    results/ecg_experiments/runs/literature_scale_screen \
+  --output \
+    results/ecg_experiments/aggregates/literature_scale/screen_gate.json
 ```
 
-The list command is authoritative. It expands the campaign into:
-
-- one synthetic ReuseBind mechanism preflight;
-- 12 gem5 O3 PageRank timing cells;
-- 12 full-graph cache_sim compact-record primary cells;
-- 15 matched wide-record cache_sim controls;
-- 15 matched 256-epoch cache_sim controls;
-- six PR/CC P-OPT reference cells with simulated matrix traffic; and
-- 12 full-graph Sniper compact-record corroboration cells; and
-- three wide-record Sniper SSSP cells.
-
-The full-graph compact primary and the P-OPT comparison use a 4-byte ReusePlan record
-with 16 epochs for PR, BFS, BC, and CC. Weighted SSSP uses its implemented
-8-byte replacement record and is evaluated only in the wide-record stages.
-Wide controls isolate record width and raise ReusePlan to 256 epochs for an
-epoch-resolution sensitivity. Sniper runs one full serialized edge sweep per
-graph so the working set turns over an 8 MiB LLC. Sniper rows support
-cache/traffic direction only, never architectural speedup.
-
-Launch the three roles into separate resumable directories:
+Launch full-graph roles only if the screen gate reports `"valid": true`:
 
 ```bash
 python3 -I scripts/experiments/ecg/flows/experiment_run.py \
-  --profile reuse_plan_final_campaign \
-  --run-dir results/ecg_experiments/runs/reuse_plan_final_timing \
-  --only 60 70 71 72 73 \
+  --profile reuse_plan_literature_scale_campaign \
+  --run-dir results/ecg_experiments/runs/literature_scale_full \
+  --only 92 93 94 95 \
+  --screen-gate \
+    results/ecg_experiments/aggregates/literature_scale/screen_gate.json \
   --no-build
 
-python3 -I scripts/experiments/ecg/flows/experiment_run.py \
-  --profile reuse_plan_final_campaign \
-  --run-dir results/ecg_experiments/runs/reuse_plan_final_popt \
-  --only 84 \
-  --no-build
-
-python3 -I scripts/experiments/ecg/flows/experiment_run.py \
-  --profile reuse_plan_final_campaign \
-  --run-dir results/ecg_experiments/runs/reuse_plan_final_cache \
-  --only 80 82 83 \
-  --no-build
-
-python3 -I scripts/experiments/ecg/flows/experiment_run.py \
-  --profile reuse_plan_final_campaign \
-  --run-dir results/ecg_experiments/runs/reuse_plan_final_sniper \
-  --only 81 85 \
-  --no-build
+python3 scripts/experiments/ecg/analysis/literature_scale_gate.py \
+  --phase complete \
+  --input-run-dirs \
+    results/ecg_experiments/runs/literature_scale_screen \
+    results/ecg_experiments/runs/literature_scale_full \
+  --output \
+    results/ecg_experiments/aggregates/literature_scale/gate.json
 ```
 
-The first cache command is the P-OPT validation. It is the first end-to-end use
-of simulated matrix streaming and must report non-zero simulated stream lines
-for every charged P-OPT row before the remaining cache_sim stages begin.
-
-For parallel execution, generate whole-cell shards so every shard retains its
-complete policy roster:
+For parallel full-role execution, generate whole-cell shards so every shard
+retains its complete policy roster. The same screen authorization is required
+by every local shard:
 
 ```bash
 python3 scripts/experiments/ecg/slurm/make_slurm_shards.py \
-  --profile reuse_plan_final_campaign \
-  --run-tag reuse_plan_final \
+  --profile reuse_plan_literature_scale_campaign \
+  --only 92 93 94 95 \
+  --run-tag literature_scale_full \
   --whole-cell \
-  --out results/ecg_experiments/slurm/reuse_plan_final.tsv
+  --out results/ecg_experiments/slurm/literature_scale_full.tsv
 
 python3 scripts/experiments/ecg/flows/run_local_shards.py \
-  --shards results/ecg_experiments/slurm/reuse_plan_final.tsv \
+  --shards results/ecg_experiments/slurm/literature_scale_full.tsv \
   --run-root results/ecg_experiments/runs/local \
+  --screen-gate \
+    results/ecg_experiments/aggregates/literature_scale/screen_gate.json \
   --jobs 8 --cache-sim-jobs 4 --gem5-jobs 1 --sniper-jobs 1
 ```
 
-Use `--only 84` when generating the first validation shard set. Generate the
-remaining stages only after the P-OPT rows pass.
+For Slurm arrays, export the same receipt as
+`GRAPHBREW_SCREEN_GATE` before invoking
+`slurm_experiment_shard.sbatch`. The stopped `reuse_plan_final_campaign`
+profile remains available only for `--list --dry-run` audit inspection and
+must not be executed.
 
 ## 7. Cross-simulator consistency
 

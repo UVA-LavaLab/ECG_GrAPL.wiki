@@ -98,6 +98,14 @@ eligible. ReusePlan refines RRIP; it does not discard RRIP's recency state.
 The code also contains an online selector that compares RRIP-first, GRASP,
 epoch-first, degree-first, and LRU leader sets. That selector is useful for
 studying phase changes, but the static RRIP-first policy is the primary design.
+Per-arm leader, winner-window, and follower counters expose what the selector
+actually chose. cache_sim can rotate the leader-set colors to detect a
+set-index artifact; a cache_sim winner must still transfer to gem5 O3 because
+the functional model does not contain gem5's complete LLC request stream.
+
+An experimental admission diagnostic maps the first delivered future-use
+epoch monotonically into RRPV on LLC fill and hit while retaining RRIP-first
+eviction. It is not a primary policy or a performance claim.
 
 ## 5. ReuseBind property loads
 
@@ -125,6 +133,8 @@ through every processor stage without crossing connectors.
 The [detailed RISC-V instruction path](RISC-V-Instruction-Path) explains the
 operand dependencies, address generation, LSQ state, request extensions,
 cache actions, and completion rules shown in these figures.
+The [property-to-cache walkthrough](Property-to-Cache-Walkthrough) follows one
+numeric example through the same path and then shows where every mode differs.
 
 The canonical computed-address path has separate record and property loads:
 
@@ -207,5 +217,7 @@ bound, not a realistic P-OPT timing implementation.
 ## 10. Continue reading
 
 - [Evaluation methodology](Evaluation-Methodology)
+- [Property-to-cache walkthrough](Property-to-Cache-Walkthrough)
+- [Related work roster](Related-Work)
 - [Build and reproduction guide](Reproduction)
 - [Exact PageRank experiment specification](https://github.com/UVA-LavaLab/ECG_GrAPL/blob/main/scripts/experiments/ecg/configs/pagerank_study.json)
