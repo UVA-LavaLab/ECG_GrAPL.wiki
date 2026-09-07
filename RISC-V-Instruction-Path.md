@@ -49,6 +49,41 @@ Generation is a correctness identity, not a method-version API. Invalid width,
 layout, address, horizon, generation, sequence, or deadline arithmetic fails
 closed.
 
+### Graph-derived VID width reaches the instructions
+
+The PageRank guest inspects the actual incoming source IDs before selecting the
+layout. Both record opcodes and PropertyF32 decode through the descriptor in
+CSR `0x805`; the ISA does not reserve a fixed number of VID or metadata bits.
+The low `id_bits` identify the property, and all remaining record bits belong
+to the joint state/distance grammar. A 19-bit VID therefore retains 13 metadata
+bits in a four-byte record. The record-count horizon then determines how much
+of that budget is available as mantissa precision.
+
+`record_isa_smoke` exercises actual RV64 O3 loads at VID widths 1, 5, 18, 19,
+20, 26, 29, 30, 31, and 32 with automatic carrier selection, plus a forced-wide
+19-bit case. It reads IDs at the top of each domain, checks the raw word and
+exact F32 bits, and backs only the final few logical properties with 16 bytes.
+This sparse-address instruction probe avoids allocating a multi-gigabyte
+property array. In its four-record stream, 29-bit IDs still fit four bytes;
+30-32-bit IDs select eight. That transition is specific to its short horizon,
+not a fixed graph-size threshold.
+
+The high unsigned-32 VID probe succeeds through Record64 and PropertyF32.
+This establishes instruction/address support, **not** full unsigned-32 graph
+loading: the current PageRank loaders still use signed-32 `NodeID` and reject
+out-of-domain graphs.
+
+The probe also accepts a logical record count and an optional iteration base.
+Large-count cases execute only a four-record instruction prefix, not the
+declared full traversal. They cover the low-precision 26-VID/6-metadata/H31
+layout, count-driven widening at H32, and a `2^32` record-count descriptor
+with H33. Real operand loads and property addressing remain backed by a few
+words; the tests do not allocate the logical graph. These are ISA-boundary
+checks with LRU, not large-graph replacement/prefetch evaluations.
+An initial nonzero sequence jump is rejected by retirement continuity rather
+than enabled as a testing shortcut. Wider sequence/deadline arithmetic and
+queue preservation are additionally covered by the shared C++ contract tests.
+
 ## 2. Preserve the real dependency
 
 ### Figure 2 — The mask follows the load through the core
@@ -131,6 +166,24 @@ tags, data, property/tier classification, recency/RRPV, queues, validation, and
 port logic. At 8 MiB it is 8,781,824 bits (1,097,728 bytes); at 24 MiB it is
 26,345,472 bits (3,293,184 bytes). These are payload counts, not complete
 silicon-area results.
+
+For a 64-byte data line, `67 / 512 = 13.1%`: even the prediction payload is
+not zero-cost. This ratio is relative to data bits, not total cache or CPU
+area. Physical "low overhead" remains an open measurement claim.
+
+| Current requirement | Hardware evidence still needed |
+|---|---|
+| 67-bit resident prediction plus binding/classification state | Map `RecordReplData` and VA/PA identity checks to baseline tags versus genuinely additional state; do not treat a C++ object size as an SRAM implementation. |
+| PropertyF32's three integer source operands | Establish RF/forwarding/AGU integration and its port, latency, and energy cost. |
+| Dedicated update tag access and three prefetch presence-check ports | Account for ports, arbitration, or duplicated tag structures. `normal_tag_contention=0` is an explicit modeled resource assumption, not evidence that the resource is free. |
+| Sixteen update slots, bounded prefetch queues, and two/three record banks | Include tags, valid/control state and routing, not only record-bank data bytes. A real design must define saturation/backpressure behavior; the current native observer rejects required-update overflow instead of modeling a commit stall. |
+| Current decoder, replacement, transport and prefetch logic | Provide current-design RTL/synthesis and activity-based energy estimates. The retained 49-bit ReusePlan/ECC studies do not characterize this 67-bit design. |
+
+Masks, shifts, address arithmetic, comparisons, FIFOs and SRAMs make a bounded
+implementation plausible. They do not establish frequency, power, or total
+area. Configuration-time validation and simulation bookkeeping must be
+distinguished from per-access hardware, and any simplification must preserve
+the checked request/lifetime contract.
 
 The native path has passed focused raw4/raw8 checks for transport, replacement,
 prefetch, and replacement-prefetch, plus Patents at exact 24 MiB/16 ways and

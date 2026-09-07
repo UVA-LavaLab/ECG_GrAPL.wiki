@@ -52,6 +52,26 @@ checksums. The legacy PageRank loop may differ by one ULP because of FMA
 contraction; disabling FP contraction makes the outputs exact, but archived
 results are not retroactively relabeled.
 
+The opt-in current equivalence observer fingerprints the actual consumed raw
+words, destinations, semantic sequences, normalized states, and deadlines.
+Static source-order, carrier, and reference-window digests are prepared outside
+ROI and never supply runtime hints. Within one resolved width, the layout and
+all these digests must agree across backends and mechanisms. Across widths,
+the source order, consumed destination stream, property-read count, and
+PageRank checksum must agree; raw words and quantized bounds may differ.
+Reference-window selection is not the timing-dependent issued-prefetch stream.
+Observer-enabled rows always have `timing_valid_for_speedup=0`, including when
+they contain a matching transport control.
+
+`ecg_current_equivalence` makes these semantic checks a bounded first tier:
+36 required rows cover the worked fixture and a deterministic pressure graph
+at both widths on all three backends. The full-roster receipt is independently
+recomputed from raw logs, graph recipes, resolved commands, source files,
+binaries, and output hashes. Large accurate cache_sim exploration is separate
+and cannot authorize final execution. Detailed final profiles require that
+current receipt plus explicit `--final-stage`; small equivalence does not
+establish large-graph resource fit or performance.
+
 Layout selection is explicit and bit-granular. It uses the maximum encoded ID,
 record count, requested 4/8-byte width, and minimum mantissa precision. A
 32-bit VID requires the eight-byte escape. The 26-ID/M6/H31/m0 layout is an
@@ -135,6 +155,228 @@ paper campaign.
 
 IPC is derived from instructions and time; it is not independent evidence.
 Counterfactual instruction normalization is a sensitivity, not a measurement.
+
+### 4.1 Current sampled preliminary results
+
+The current-method run at `81e7e08f` uses the retained **4,096-vertex samples**,
+not the full Patents or Orkut graphs. Every cell executes two complete PageRank
+iterations on one core, with automatic record width, FlowThrough off, no extra
+prefetcher, and the equivalence observer disabled. The declared pressure
+hierarchy is 4 KiB L1D / 8 KiB L2, both eight-way, and 16 KiB / 16-way LLC.
+This scaled hierarchy exposes mechanisms on small graphs; it is not a
+final-paper hardware configuration.
+
+The layouts themselves show why VID width must follow actual encoded IDs:
+
+| Sample | Records | Maximum encoded VID | VID / metadata bits | Horizon / mantissa bits | Record bytes |
+|---|---:|---:|---:|---:|---:|
+| Patents-4096 | 3,449 | 659 | 10 / 22 | 12 / 17 | 4 |
+| Orkut-4096 | 20,956 | 4,095 | 12 / 20 | 15 / 15 | 4 |
+
+Both graphs declare 4,096 vertices, but the Patents pull stream never encodes
+IDs above 659. Its high-ID sinks and isolated vertices do not force unused VID
+bits into the records. Across all three backends, the source stream is retained:
+Patents uses 13,796 carrier bytes and 1,816 peak auxiliary bytes; Orkut uses
+83,824 carrier bytes and 10,248 peak auxiliary bytes. These carrier allocations
+are additional to the retained graph, not an in-place memory saving.
+
+The native comparison uses `ECG_TRANSPORT` as the denominator: the same
+record/property instruction loop with replacement and prefetch application
+disabled. The combined `ECG` results are:
+
+| Sample | Transport ROI cycles | ECG ROI cycles | Native speedup | Transport off-chip bytes | ECG off-chip bytes |
+|---|---:|---:|---:|---:|---:|
+| Patents-4096 | 331,681 | 277,889 | 1.194x | 288,448 | 273,088 |
+| Orkut-4096 | 853,144 | 672,983 | 1.268x | 479,872 | 357,248 |
+
+Native off-chip bytes fall by 5.3% and 25.6%, respectively, including the
+modeled read/write traffic. These are ROI comparisons, excluding graph loading
+and record construction. They do not establish an end-to-end gain over an
+ordinary CSR implementation or a full literature-baseline comparison.
+
+Reported LLC miss counters (`l3_misses`) remain backend-local:
+
+| Backend | Sample | Transport misses | ECG misses | Miss reduction |
+|---|---|---:|---:|---:|
+| cache_sim | Patents-4096 | 3,682 | 3,353 | 8.9% |
+| cache_sim | Orkut-4096 | 6,482 | 4,417 | 31.9% |
+| gem5 RV64 O3 | Patents-4096 | 3,507 | 3,029 | 13.6% |
+| gem5 RV64 O3 | Orkut-4096 | 6,467 | 2,125 | 67.1% |
+| Sniper | Patents-4096 | 3,670 | 3,798 | -3.5% |
+| Sniper | Orkut-4096 | 6,593 | 5,293 | 19.7% |
+
+The Sniper Patents regression is retained, not filtered out. It issues no
+prefetch requests in this cell; Orkut issues 12,352 prefetch-request bytes.
+The current Sniper row export does not provide aggregate off-chip bytes, so
+these rows support no aggregate-traffic or native-speedup claim. Functional
+cache_sim read/write-plus-prefetch transfers fall by 12.1% on Patents and
+29.0% on Orkut; they are cache/traffic results, not CPU speedups.
+
+All policies/backends execute 6,898 property reads for Patents and 41,912 for
+Orkut, with respective score checksums `f157f41979260953` and
+`0b81a45f0ea94bbe`. The 12 uninstrumented rows, per-cell commands, raw receipts,
+and completed output digests are under
+`results/ecg_experiments/runs/current_preliminary/`; the generated
+`preliminary_summary.json` is explicitly non-authorizing.
+The refreshed 36-row semantic receipt is separately retained under
+`results/ecg_experiments/runs/ecg_current_equivalence_preliminary/`.
+The preliminary run took 585.786 host seconds and peaked at 964.137 MiB sampled
+process-tree RSS under a 2,048 MiB guard. These small-sample results motivate
+larger evaluation; they do not replace it.
+
+### 4.2 Ordinary CSR baseline qualification
+
+New full-graph comparisons use `--current-pr-baselines` in cache_sim.
+The ordinary CSR path and the current encoded-record path share one fixed
+pull-GS loop, separate F32 multiply/add semantics, and the same warm-up.
+Both explicitly account for two incoming-index reads and two outgoing-index
+reads per vertex per iteration. CSR uses the source IDs directly; ECG reads
+its separately allocated four/eight-byte carrier. P-OPT's reference matrix
+and its simulated column traffic remain additional costs.
+
+This distinction matters: the older CSR loop omitted those index accesses
+from its functional trace, and host FMA contraction could change its checksum.
+Those older rows are preserved with their original provenance; they are not
+silently mixed with current end-to-end comparisons. Current fixed-workload
+receipts bind graph/work counts, input carrier, arithmetic, and the index-read
+count, and all compared rows must have the same PageRank result.
+
+### 4.3 Full-core local release results
+
+The local release run at `8d50ec7c` completed all **60 cache_sim cells**:
+six full core graphs, ten policy/control roles, two complete PageRank
+iterations, automatic record width, and an 8 MiB / 16-way LLC.
+L1D is 32 KiB and L2 is 256 KiB, both eight-way. The retained corpus
+preparation's symmetrization and DBG ordering are unchanged. All ten roles
+agree on graph work and score checksum within each graph.
+
+Unlike the small preliminary samples, these layouts exercise mantissas from
+three through six bits. Every full core graph selects a four-byte carrier:
+
+| Full graph | Records | VID / metadata bits | Horizon / mantissa bits |
+|---|---:|---:|---:|
+| web-Google | 8,644,102 | 20 / 12 | 24 / 6 |
+| roadNet-CA | 5,533,214 | 21 / 11 | 23 / 5 |
+| cit-Patents | 33,037,894 | 22 / 10 | 25 / 4 |
+| soc-pokec | 44,603,928 | 21 / 11 | 26 / 5 |
+| soc-LiveJournal1 | 85,702,474 | 23 / 9 | 27 / 3 |
+| com-Orkut | 234,370,166 | 22 / 10 | 28 / 4 |
+
+The table reports the combined ECG reduction in total modeled off-chip
+line transfers, including reads, writebacks and prefetch traffic. P-OPT is the
+size-correct charged comparison with its column stream simulated. Positive
+values mean less traffic; negative values mean a regression.
+
+| Full graph | Versus CSR LRU | Versus GRASP_PAPER | Versus charged P-OPT |
+|---|---:|---:|---:|
+| web-Google | 3.97% | -19.18% | 12.27% |
+| roadNet-CA | 28.48% | 16.38% | 40.80% |
+| cit-Patents | 48.08% | 19.48% | 22.59% |
+| soc-pokec | 25.23% | 0.80% | 20.01% |
+| soc-LiveJournal1 | 39.08% | 15.87% | 20.46% |
+| com-Orkut | 38.39% | 24.15% | 11.58% |
+
+ECG reduces traffic versus LRU and charged P-OPT on all six graphs.
+Against GRASP_PAPER, the frozen +/-2% rule gives four wins, one tie, and one
+loss. **The web-Google traffic regression is retained.** Geometric-mean
+ECG/baseline traffic ratios are 0.6814 against LRU, 0.8933 against GRASP_PAPER,
+and 0.7806 against charged P-OPT; these are not CPU speedups.
+
+Replacement drives most of the traffic reduction. Prefetching additionally
+reduces reported misses on several graphs with nearly unchanged traffic.
+For example, Patents replacement-only reports 11,961,350 LLC misses and
+12,865,017 off-chip transfers; combined ECG reports 11,216,846 misses and
+12,865,128 transfers. Whether that shift improves target time remains a
+detailed-simulation question.
+
+The complete matrix, per-policy raw outputs, completion receipts and generated
+`local_release_summary.json` are retained under
+`results/ecg_experiments/runs/local_release_cache/`. The serial run took
+6,734.789 host seconds (about 1 hour 52 minutes) and peaked at 1,994.219 MiB
+sampled process-tree RSS, below the 8,192 MiB cap.
+This establishes local full-core functional readiness at the primary capacity.
+It does not cover current-method Twitter, a 24 MiB sweep, eight-byte
+full-graph performance, large native timing, or physical area/energy.
+
+### 4.4 Current Twitter reproduction
+
+The current `ecg_twitter_reproduction` run completed all **20 cells** on the
+unchanged directed Twitter graph: 41,652,230 vertices, 1,468,364,884 records,
+one full PageRank iteration, and 8/24 MiB LLCs with 16 ways. L1D is
+32 KiB / eight ways and L2 is 128 KiB / eight ways, matching the historical
+archive. The nine archived roles are retained with current implementations,
+plus the current transport control.
+
+The actual maximum encoded VID is 41,652,228. Automatic selection resolves
+ID26/M6/H31/m0 and a four-byte carrier; this is an outcome of the graph, not
+a special Twitter format. Every current row executes 1,468,364,884 property
+reads with checksum `dddc74350d2ba275`. Current fixed-CSR index accounting and
+separate F32 multiply/add semantics are enabled. P-OPT traffic is **analytic
+for this reproduction**, matching the archive rather than the simulated-column
+mode of the six-graph local release.
+
+| Current role | 8 MiB LLC misses | 24 MiB LLC misses |
+|---|---:|---:|
+| ECG transport | 464,308,686 | 361,623,056 |
+| CSR LRU | 464,309,250 | 361,621,634 |
+| SRRIP | 442,002,233 | 337,325,406 |
+| GRASP_PAPER | 390,948,985 | 287,209,317 |
+| Full-capacity uncharged P-OPT | 381,863,469 | 263,368,938 |
+| Size-correct charged P-OPT | 494,198,565 | 296,839,055 |
+| P-OPT-SE | 428,141,504 | 282,695,186 |
+| P-OPT-SE distant | 428,140,810 | 282,596,674 |
+| ECG replacement-only | 337,001,382 | 240,903,813 |
+| ECG replacement-prefetch | 286,341,706 | 210,824,491 |
+
+The equal-data-capacity comparison is particularly useful: uncharged P-OPT,
+ECG replacement-only and combined ECG all retain 16 data ways. Relative to
+that P-OPT control:
+
+| LLC | Replacement-only miss reduction | Combined miss reduction | Replacement-only traffic reduction | Combined traffic reduction |
+|---|---:|---:|---:|---:|
+| 8 MiB | 11.75% | 25.01% | 11.64% | 11.59% |
+| 24 MiB | 8.53% | 19.95% | 8.42% | 8.42% |
+
+Thus the current replacement mechanism's advantage is not solely a P-OPT
+reserved-way effect or an ECG prefetch effect. This is not an equal-area
+comparison or an isolation of encoding precision from every replacement,
+admission and update decision.
+
+Prefetching primarily moves requests away from the demand-miss path. At
+8 MiB, replacement-only and combined ECG incur 340,734,917 and 340,895,117
+total off-chip line transfers; at 24 MiB, they incur 244,609,873 and
+244,613,399. Combined ECG reduces reported misses more strongly while
+leaving total traffic almost unchanged. These are functional cache/traffic
+results, not native CPU speedups.
+
+The trend is reproduced, but the historical counts are not copied:
+
+| ECG role / LLC | Historical misses | Current misses |
+|---|---:|---:|
+| Replacement-only / 8 MiB | 326,257,584 | 337,001,382 |
+| Combined / 8 MiB | 292,056,469 | 286,341,706 |
+| Replacement-only / 24 MiB | 230,428,305 | 240,903,813 |
+| Combined / 24 MiB | 208,422,358 | 210,824,491 |
+
+The newer trace includes incoming/outgoing CSR-index reads omitted before:
+166,608,920 index accesses for this traversal. The two pointer arrays span
+roughly 10.4 million 64-byte lines, explaining the scale of an important
+accounting difference; cache competition and the changed window/transport
+implementation also affect results. The historical build's checksum
+`df4fdaf1e3957ce9` remains attached to its original floating-point contract.
+Current controls are compared with one another, not forced to reproduce
+that checksum.
+
+The profile was frozen in `f9963796`; its resolved run revision is
+`61a10f32`, with only documentation changes during execution. Material inputs,
+raw receipts and completed output digests agree, and the historical
+`twitter_popt_se_d9ae0a6c` archive is unchanged. The complete new matrix and
+`twitter_reproduction_summary.json` are under
+`results/ecg_experiments/runs/current_twitter_reproduction/`.
+The serial run took 23,681.348 host seconds (6 hours 34 minutes) and peaked
+at 25,020.707 MiB sampled RSS under the 32 GiB cap. This whole-process peak
+is not incremental ECG hardware cost; the current carrier is 5,873,459,536
+bytes and its measured construction scratch peak is 106,265,432 bytes.
 
 ## 5. P-OPT accounting
 
@@ -569,3 +811,12 @@ cache/traffic claims. The current native mechanisms have separate qualification
 receipts, but the final paper campaign is not complete. Energy and silicon-area
 claims require separate physical implementation and qualification; failed or
 infeasible diagnostics are never promoted into results.
+
+Passing the admitted workload and protocol gates is not a proof of bug
+freedom outside their scope. Novelty claims must identify the contribution
+beyond the authors' ECG 2024 predecessor and the closest published comparators,
+not claim that graph-guided caching itself is new.
+Current logical bit counts and a functioning simulator also do not establish
+low hardware area, energy, or critical-path overhead; those claims require
+current-design physical evidence, including the assumed ports and queue
+saturation behavior.

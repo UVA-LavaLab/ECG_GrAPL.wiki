@@ -51,6 +51,12 @@ analysis communicating low-value or last accesses to hardware. Here the
 source of knowledge is the graph plus traversal, and the native path preserves
 the hint's association with the specific load through rename and retirement.
 
+Vijaykumar et al., **"A Case for Richer Cross-Layer Abstractions: Bridging the
+Semantic Gap with Expressive Memory,"** ISCA 2018
+([DOI](https://doi.org/10.1109/ISCA.2018.00027)), supplies broader precedent
+for communicating software semantics to the memory system. A cross-layer
+hint interface alone is therefore not the contribution claimed here.
+
 ## Position of the current implementation
 
 The mechanism has four connected parts: derive property-line reuse from a
@@ -64,3 +70,48 @@ native mechanisms are implemented; Sniper has strict current-path admission
 but remains modeled corroboration. Historical Twitter comparisons preserve
 their original fixed-format labels and P-OPT controls. Neither those results
 nor current logical bit counts establish final campaign or silicon-area claims.
+
+### Full-paper successor to ECG 2024
+
+The authors' **ECG 2024 workshop paper** is the published foundation.
+This work is its full-paper successor: an improved graph-adaptive reuse model
+and a complete native RISC-V/gem5 realization of the specified mechanism,
+with functional and Sniper corroboration. The contribution is the technical
+advance over the workshop work, not a claim that every underlying ingredient
+is independently new.
+
+The closest published overlap is concrete:
+
+| Published source | Already established | Full-paper extension or comparison |
+|---|---|---|
+| [ECG 2024, pp. 520-521, Sections III.A-B](https://www.cs.virginia.edu/~rgq5aw/files/ecg.pdf) | Spare vertex-ID bits can carry GRASP/P-OPT/prefetch information, consumed through a specialized graph-addressing path. | The successor defines line-next-use semantics and one graph-derived joint state/distance code, with actual raw-record/property association, retirement-safe resident updates, and bounded fetched-window prefetching. |
+| [P-OPT, Sections III-V](https://users.ece.cmu.edu/~vigneshb/papers/POPT_HPCA21_CameraReady.pdf) | Graph-transpose-derived future references, epoch quantization, a rereference matrix, and current/next columns in reserved LLC ways. | Per-record reference position and delivery through the consumed edge replace a separate runtime matrix; matched-capacity and costed controls must separate prediction quality from capacity and traffic advantages. |
+| [GRASP, HPCA 2020](https://ease-lab.github.io/ease_website/pubs/GRASP_HPCA20.pdf) | Lightweight graph/software guidance and preferential cache treatment for hot vertices. | Current next-line-reference annotations are not merely another hot/cold region hint. |
+| [Basak et al., HPCA 2019 / DROPLET](https://doi.org/10.1109/HPCA.2019.00051) ([author slides](https://abasak24.github.io/slides/hpca2019_droplet.pdf)) | Fetched graph structure can drive decoupled indirect-property prefetching. | The reuse-ranked bounded window, actual-byte readiness, LLC-only allocation and accounting must explain a meaningful difference beyond structure-triggered prefetching alone. |
+
+The contribution of the successor is:
+
+> Building on the ECG 2024 workshop paper, this full-paper successor develops
+> an improved graph-adaptive property-line reuse model and its native
+> RISC-V/gem5 implementation. It carries each consumed edge's annotation
+> through the actual dependent property load, applies resident prediction
+> updates after retirement without refreshing ordinary recency, and reuses
+> the fetched record stream for bounded, reuse-guided LLC lookahead.
+
+The reviewed peer-reviewed sources did not establish this exact combination
+as a single mechanism. That is a bounded literature finding, **not** a
+guarantee that no related work exists. Offline next-use prediction,
+quantization, software hints, resident reuse metadata and structure-driven
+prefetching are not individually new.
+
+The paper must connect the distinction to evidence: comparison with the
+published ECG predecessor, replacement/prefetch ablations, equal-data-capacity
+P-OPT controls, approximation/record-width sensitivity, and full hardware
+state/port/latency costs. The archived Twitter controls and the current
+reproduction are relevant to attribution, but historical results must not be
+relabeled as the current implementation. The completed
+[current Twitter control study](Evaluation-Methodology#44-current-twitter-reproduction)
+shows a replacement-only advantage over full-capacity uncharged P-OPT, while
+leaving equal-area and encoding-only attribution as separate questions. See the
+[hardware evidence boundary](RISC-V-Instruction-Path#5-state-and-evidence-boundaries)
+before describing the design as low-overhead hardware.

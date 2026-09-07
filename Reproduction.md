@@ -7,6 +7,9 @@ Choose the implementation path before launching a campaign:
 
 | Goal | Current recipe |
 |---|---|
+| bounded cross-backend semantics | `ecg_current_equivalence`, the default profile; prepare its small corpus first |
+| large functional exploration | `ecg_large_cache`; accurate current mechanisms, no final authorization |
+| detailed final evaluation | `ecg_detailed_final`, explicit `--final-stage` and current `--equivalence-receipt` |
 | functional cache behavior | `ECG`, `ECG:replacement`, `ECG:prefetch`, or `ECG:transport` with graph-derived layout |
 | record-width control | `--ecg-record-bytes 0`, `4`, or `8`; optional `--ecg-record-minimum-mantissa-bits` |
 | native record/retirement/LLC path | `--ecg-native --ecg-mechanism ... --ecg-record-bytes ...`; serial fixed-iteration PageRank only |
@@ -21,7 +24,24 @@ mechanisms, queue/traffic accounting, and matching semantic work.
 
 ## 1. Prepare graph data
 
-Prepare the literature-scale graph corpus:
+Start with the small current corpus, without downloading or converting a large
+graph:
+
+```bash
+python3 scripts/experiments/ecg/flows/prepare_record_equivalence_graphs.py
+python3 scripts/experiments/ecg/flows/prepare_record_equivalence_graphs.py --check
+```
+
+The checked figure fixture retains all 32 vertices, including isolated vertices,
+and its 34 adjacency records. The deterministic directed spread graph has
+512 vertices and 2,048 records. Their serialized `.sg` bytes, recipe inputs,
+and corpus receipt live under `results/graphs/ecg-current-equivalence/`.
+Preparation refuses to overwrite changed artifacts; `--force` is an explicit
+regeneration request, not an automatic recovery path.
+
+### Larger retained datasets
+
+Prepare the literature-scale corpus only for a separately selected larger run:
 
 ```bash
 make converter
@@ -144,10 +164,16 @@ second conversion manually.
 
 ## 2. Build
 
-Build only the backend needed by the selected recipe. The following commands
-keep the cache simulator and native PageRank path explicit and use one
-compiler job; do not run simulator builds or large simulations concurrently.
-Install Python dependencies only if they are not already available.
+Build only the backend needed by the selected recipe. The bounded equivalence
+profile needs all three current PageRank guests. On an already configured host:
+
+```bash
+make -j1 sim-pr sniper-sg_kernel gem5-riscv-m5ops-pr
+```
+
+Do not run simulator builds or simulations concurrently. For an unconfigured
+host, use the repository setup flows for the missing backends; install Python
+dependencies only if they are not already available.
 
 ```bash
 python3 -m pip install -r scripts/requirements.txt
@@ -158,15 +184,15 @@ timeout 7200 python3 scripts/setup_gem5.py --isa RISCV --jobs 1
 timeout 1800 make -j1 gem5-riscv-m5ops-pr
 ```
 
-The other kernels and Sniper recipes are for separately identified earlier
-controls, not additional current native ECG implementations:
+Sniper setup and its current PageRank guest use:
 
 ```bash
-make -j1 gem5-riscv-m5ops-bfs \
-  gem5-riscv-m5ops-sssp gem5-riscv-m5ops-bc gem5-riscv-m5ops-cc
-make setup-sniper
+make setup-sniper PARALLEL=1
 make -j1 sniper-sg_kernel
 ```
+
+Other kernels remain separately identified earlier controls, not additional
+current native ECG implementations.
 
 `make all-sim` also builds `bench/bin_sim/reuse_plan_sidecar`. The earlier
 ReusePlan gem5 flow caches generated sidecars under
@@ -258,6 +284,218 @@ python3 scripts/experiments/ecg/analysis/pagerank_gate.py \
 
 ## 6. Current qualification and historical campaign recipes
 
+### Default bounded cross-backend workflow
+
+After corpus preparation and guest builds:
+
+```bash
+ulimit -c 0
+python3 -I scripts/experiments/ecg/flows/experiment_run.py \
+  --profile ecg_current_equivalence \
+  --run-dir results/ecg_experiments/runs/ecg_current_equivalence \
+  --no-build
+
+python3 scripts/experiments/ecg/record_equivalence_gate.py \
+  --validate-receipt \
+  results/ecg_experiments/runs/ecg_current_equivalence/current_ecg_equivalence.complete.json
+```
+
+The profile is the runner's default. It executes 12 sequential matrix jobs,
+36 rows in total: fixture32 uses transport, replacement, prefetch, and combined
+mechanisms; spread512 uses transport and combined. Both use four- and
+eight-byte records on cache_sim, RV64 O3 gem5, and translated SIFT Sniper.
+Every backend consumes the same prepared graph at `-o 0 -n 1 -i 2 -t 0`.
+The small 1 KiB cache geometry is intentional mechanism pressure, not a paper
+performance configuration. The spread rows must produce real positive
+prefetch candidates, requests, and completions in each backend and width.
+
+Per-cell wall limits are 30-120 seconds. Each complete matrix process tree also
+has a wall bound and a 2,048 MiB sampled RSS ceiling, covering graph inspection,
+native input sealing, simulator descendants, and their child watchdogs. Jobs
+use repository-local locks and `<matrix-output>/scratch`, not shared temporary
+trace directories. Run from a clean worktree; successful unchanged jobs can
+resume, but a filtered invocation cannot issue full equivalence authorization.
+
+The reference-host run at `106c1227` completed all 36 rows in 604.264 seconds.
+An additional whole-workflow watchdog measured a peak sampled RSS of
+910.945 MiB, below its 2,048 MiB limit, and exited with no surviving descendants.
+These are host execution/resource observations for the instrumented semantic
+workflow, not target speedup measurements or guarantees for other machines.
+After the native associativity-forwarding correction, the fresh `81e7e08f`
+run is retained separately as `ecg_current_equivalence_preliminary`; it
+completed in 630.590 seconds with 910.742 MiB peak sampled RSS. Its receipt
+matches the current code; the earlier `106c1227` run is preserved as prior
+evidence rather than relabeled.
+
+The dedicated receipt re-expands the canonical roster, replays current receipt
+validators against raw backend logs, and binds graph recipes, layouts, semantic
+digests, source/configuration files, binaries, and outputs. A changed method or
+runtime requires a fresh small run. A generic `run.complete.json`, historical
+screen receipt, or manually copied `valid` flag is insufficient.
+
+### Large exploration and explicit final runs
+
+The local release gate adds ordinary CSR/reference policies to all four
+current ECG mechanisms on the six retained, preordered full core graphs:
+
+```bash
+python3 -I scripts/experiments/ecg/flows/experiment_run.py \
+  --profile ecg_local_release_cache \
+  --run-dir results/ecg_experiments/runs/local_release_cache --no-build
+```
+
+This is a serial 60-row cache_sim matrix: two fixed PageRank iterations,
+32 KiB L1D / 256 KiB L2 (eight ways each), and an 8 MiB / 16-way LLC.
+It includes LRU, SRRIP, GRASP_PAPER, size-correct P-OPT, both disclosed
+P-OPT-SE reconstructions, and transport/replacement/prefetch/combined ECG.
+P-OPT matrix streams are simulated rather than added as free-latency traffic.
+The per-matrix RSS cap is 8,192 MiB and each policy has a 3,600-second wall
+limit. Successful complete graph matrices can resume; an incomplete matrix
+must be retried as a complete comparison group. Twitter is a separate scale
+stress case, not silently included in this core gate.
+The completed `8d50ec7c` run contains all 60 rows and is retained at that source
+revision. It took 6,734.789 host seconds and peaked at 1,994.219 MiB sampled
+RSS. See the [full-core results](Evaluation-Methodology#43-full-core-local-release-results),
+including the web-Google regression against GRASP_PAPER.
+
+`--current-pr-baselines` selects the common fixed PageRank workload for the
+ordinary cache_sim policies. It uses the same non-fused F32 arithmetic,
+warm-up and explicit incoming/outgoing CSR-index reads as the current record
+path, but reads ordinary four-byte source IDs instead of allocating a record
+carrier. Mixed current/legacy workloads cannot be certified as a comparison.
+Current PageRank build targets explicitly disable FP contraction; native guest
+builds retain their strict compiler/configuration receipts. Only requested
+RISC-V guest dependency files are loaded by a targeted build.
+
+The prepared large graph set is declared separately in the manifest. The
+functional tier retains accurate current record/window/traffic behavior; it
+does not switch to a reduced-behavior fast path:
+
+```bash
+python3 -I scripts/experiments/ecg/flows/experiment_run.py \
+  --profile ecg_large_cache \
+  --run-dir results/ecg_experiments/runs/ecg_large_cache --no-build
+```
+
+This tier is independent and non-authorizing. The final detailed tier is never
+selected automatically; it requires both an explicit request and the freshly
+revalidated small-run receipt:
+
+```bash
+python3 -I scripts/experiments/ecg/flows/experiment_run.py \
+  --profile ecg_detailed_final --final-stage \
+  --equivalence-receipt \
+  results/ecg_experiments/runs/ecg_current_equivalence/current_ecg_equivalence.complete.json \
+  --run-dir results/ecg_experiments/runs/ecg_detailed_final --no-build
+```
+
+Inspect a larger profile with `--list` before executing it. Its declared host,
+carrier, auxiliary, and native target-memory budgets are distinct; adjust them
+deliberately rather than disabling guards. Small equivalence establishes
+semantic confidence, not a guarantee of large-graph runtime, memory fit,
+performance benefit, or complete final-paper baseline coverage.
+
+The separate `ecg_current_equivalence_extended` profile optionally repeats
+transport/combined, eight-byte real-Orkut-4096 rows on all three backends.
+It is not part of the quick roster and cannot replace its authorization.
+
+The uninstrumented current sample pairs are archived in
+`results/ecg_experiments/runs/current_preliminary/`, grouped by backend and
+sample. Their common controls are `--policies ECG:transport ECG`,
+`--ecg-record-bytes 0`, `-o 0 -n 1 -i 2 -t 0`, L1D 4 KiB / eight ways,
+L2 8 KiB / eight ways, and LLC 16 KiB / 16 ways. Native cells use RV64 O3;
+Sniper cells use translated SIFT. Do not add `--ecg-equivalence` when
+reproducing their timing numbers. See the
+[results and limitations](Evaluation-Methodology#41-current-sampled-preliminary-results).
+
+### Current Twitter archive reproduction
+
+The explicit `ecg_twitter_reproduction` profile reruns the historical
+one-iteration Twitter controls with the current implementation:
+
+```bash
+python3 -I scripts/experiments/ecg/flows/experiment_run.py \
+  --profile ecg_twitter_reproduction \
+  --run-dir results/ecg_experiments/runs/current_twitter_reproduction --no-build
+```
+
+It consumes the unchanged directed `twitter-2010-dbg.sg` graph (41,652,230
+vertices and 1,468,364,884 records) with `-o 0 -n 1 -i 1 -t 0`.
+L1D is 32 KiB / eight ways, L2 is 128 KiB / eight ways, and the LLC settings
+are 8 and 24 MiB / 16 ways, matching the archive. The nine historical roles
+are retained with current ECG replacement/combined implementations, plus the
+required current transport control: 20 cells in total. Transport runs first
+to exercise full-scale record allocation before the remaining controls.
+
+P-OPT traffic is **analytic in this reproduction**, matching the historical
+archive rather than the simulated-column mode of `ecg_local_release_cache`.
+Current fixed-CSR access accounting and non-fused F32 arithmetic remain
+enabled. Changed-model counts are compared with the archive, not forced to
+equal it; this profile is not native timing or final-run authorization.
+
+The full graph resolves automatically to ID26/M6/H31/m0 and four-byte records.
+Its carrier alone needs 5,873,459,536 bytes; the initial preflight reservation
+was 19,795,600,521 host bytes. That heuristic is not a peak-allocation bound:
+the completed run measured 25,020.707 MiB peak process-tree RSS. Use the
+measured peak and headroom when sizing the next run. The profile declares a
+6 GiB carrier limit, 1 GiB construction-scratch limit, 32 GiB process-tree RSS
+cap, two hours per policy, and twelve hours for the whole matrix. Run serially
+and retain host memory headroom. A Slurm allocation must exceed the profile
+RSS cap rather than relying on the wrapper's default 32 GiB allocation.
+The old `twitter_popt_se_d9ae0a6c` archive is never overwritten.
+
+The current reproduction completed all 20 cells in 23,681.348 host seconds.
+All rows match the current full-work checksum; relative improvements over
+full-capacity P-OPT persist, but the changed implementation/accounting does
+not reproduce identical historical counts. See the
+[current and archived comparison](Evaluation-Methodology#44-current-twitter-reproduction).
+
+### Lab-node handoff
+
+Rebuild the selected guests on the lab node rather than assuming a workstation
+`-march=native` binary is portable. Keep compiler jobs low (`make -j1` and
+`PARALLEL=1` when building prerequisite libraries). The lab must create its own
+complete equivalence receipt: paths, code, binaries, graphs, and output hashes
+are bound to the executing checkout.
+
+From the repository root, the current whole-profile Slurm mode is:
+
+```bash
+mkdir -p results/slurm_logs
+sbatch --export=ALL,GRAPHBREW_SLURM_MODE=current-whole-profile,GRAPHBREW_CURRENT_PROFILE=ecg_current_equivalence,GRAPHBREW_CURRENT_RUN_TAG=lab_equivalence \
+  scripts/experiments/ecg/slurm/slurm_experiment_shard.sbatch
+```
+
+This runs one serial whole profile, not an array or a filtered shard. The
+wrapper first executes `lab_runtime_preflight.py` under a 512 MiB / 60-second
+watchdog on the allocated node. It checks the required tool/runtime files,
+ASLR control and, for gem5 profiles, an actual tiny FUSE mount/read/unmount.
+Missing prerequisites stop the job before experiment execution. File
+availability is not proof of CPU compatibility or SDE correctness; the
+following complete small run is still required.
+
+The same mode accepts `ecg_local_release_cache`, `ecg_large_cache`,
+`ecg_twitter_reproduction`, and `ecg_detailed_final`. A final launch additionally requires
+`GRAPHBREW_FINAL_STAGE=1` and `GRAPHBREW_EQUIVALENCE_RECEIPT` pointing to the
+lab-generated `current_ecg_equivalence.complete.json`. The experiment runner
+remains the authoritative validator. Size the allocation's wall/RSS budgets
+for the selected whole profile; the wrapper does not increase or disable the
+profile's limits.
+
+The experiment lock now covers manifest/preflight writes, job execution, and
+completion-receipt publication. A duplicate run, list, dry-run or graph-check
+invocation cannot rewrite an active run's artifacts or erase its lock-owner
+record. Use `--status` for read-only monitoring. Resume eligibility still
+requires unchanged material inputs; changing the runner does not relabel an
+older completed matrix as evidence from the new revision.
+
+Historical TSV shards remain a separate mode. The legacy shard generator
+rejects current whole profiles rather than emitting jobs that would fail
+current authorization. Do not add `--only`, graph/policy filters, or an old
+screen receipt to bypass this distinction.
+
+### Current mechanism controls
+
 Current public policy names are `ECG` (replacement-prefetch),
 `ECG:replacement`, `ECG:prefetch`, and `ECG:transport`, producing
 `ECG`, `ECG_REPLACEMENT`, `ECG_PREFETCH`, and `ECG_TRANSPORT`.
@@ -265,6 +503,43 @@ Use the same graph/order, one thread, positive fixed iteration count, `-t 0`,
 and FlowThrough off. Native modeled-time comparisons require a successful
 matching `ECG_TRANSPORT` row in the same group. The runners enforce layout,
 work, queue, traffic, and completion receipts; do not bypass those checks.
+
+### Shared input diagnostics and resource budgets
+
+Add `--ecg-equivalence` to `roi_matrix.py` only for semantic diagnostics.
+It requires a prepared unweighted `.sg` with at most 4,096 vertices and
+65,536 adjacency records. Every backend consumes the same bytes with explicit
+`-o 0 -n 1 -i 2 -t 0`; isolated vertices are part of the graph and must not be
+discarded during preparation. All current file-backed runs require `-o 0`
+so resource preflight and execution use the same encoded IDs.
+
+The observer reports complete actual-load fingerprints, not a reconstructed
+host-side execution trace. Compare layout, carrier, consumed semantics, and
+reference-window digests within each width. Compare source order, destination
+stream, property-read count, and PageRank checksum across widths. Never require
+equal aggregate misses, cycles, or actual prefetch issue counts across models.
+Diagnostic rows have `timing_valid_for_speedup=0`; a standalone matrix
+completion is not final-experiment authorization.
+
+The current runner exposes these independent limits:
+
+| Control | Default | Meaning |
+|---|---|---|
+| `--ecg-record-max-carrier-bytes` | 268435456 | carrier allocation cap |
+| `--ecg-record-max-auxiliary-bytes` | 268435456 | construction scratch cap |
+| `--cache-record-rss-mib` | 2048 | functional child process-tree RSS budget |
+| `--gem5-record-rss-mib` | 2048 | native child process-tree RSS budget |
+| `--sniper-record-rss-mib` | 2048 | modeled child process-tree RSS budget |
+| `--gem5-mem-size` | `4GB` | native simulated physical memory |
+
+Preflight scans the serialized graph in bounded chunks, validates CSR domains,
+and resolves the width from actual pull-source IDs. Its conservative memory
+reservation includes the retained graph, carrier, configured auxiliary cap,
+and process margin; gem5 also reserves a sealed graph copy. This is not a
+measured peak or a whole-host memory guarantee. Direct `roi_matrix.py` calls
+bound the launched child tree; the tiered orchestrator additionally bounds the
+whole matrix job, including native input sealing. Larger graphs require prepared
+inputs and appropriately sized explicit limits, not an unbounded generator.
 
 Direct gem5 graph runs use:
 
@@ -279,6 +554,20 @@ The native path supports serial fixed-iteration PageRank. Its completed focused
 qualification covers raw4/raw8 and all four mechanisms, plus real Patents at
 exact 24 MiB/16 ways and an Orkut wide-record pressure case. These runs do not
 constitute the final paper campaign or a silicon-area result.
+
+The bounded native VID/address probes use only a few backed properties even
+when the logical ID domain reaches unsigned 32 bits:
+
+```bash
+make -j1 gem5-riscv-m5ops-record_isa_smoke
+python3 -m pytest -q scripts/test/test_gem5_record_cache.py \
+  -k 'native_raw_data or native_adaptive_vid'
+```
+
+They cover automatic four/eight-byte selection and actual high-ID property
+loads, not a full-size graph-loader run. Current native matrix runs also
+forward explicit `--l1d-ways` and `--l2-ways`; keep these equal across matched
+controls and inspect the emitted cache configuration when defining a new cell.
 
 Current Sniper rows must use:
 
